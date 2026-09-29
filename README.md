@@ -1,48 +1,45 @@
 # ATLA — Adaptive Terrain-safe Landing Algorithm
 
-<<<<<<< HEAD
-Python/Unity simulation of the **Online Terrain Barrier Update (OTBU)** algorithm integrated with Multiple Sliding Surfaces–Optimal Terrain Avoidance Landing Guidance (MSS-OTALG) for powered descent over hazardous terrain.
-=======
 > Python simulation of the **ATLA** algorithm from *"Robust and Near-Fuel-Optimal Landing Guidance with Online Terrain Avoidance"* (Basar & Ghosh, Manuscript Under Preparation for IEEE RA-L). Implements real-time terrain barrier generation integrated with the MSS-OTALG guidance law for autonomous precision soft landing on Mars.
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
 
 The implementation accompanies:
 
 > S. Z. Basar and S. Ghosh, *“Robust and Near-Fuel-Optimal Landing Guidance with Online Terrain Avoidance,”* manuscript under preparation for IEEE Robotics and Automation Letters.
 
-<<<<<<< HEAD
-## Contents
-=======
-1. [Project Overview](#1-project-overview)
-2. [System Architecture](#2-system-architecture)
-3. [Mathematical Foundations](#3-mathematical-foundations)
-   - 3.1 [Equations of Motion](#31-equations-of-motion)
-   - 3.2 [Time-to-Go Estimation](#32-time-to-go-estimation)
-   - 3.3 [MSS-OTALG Guidance Law](#33-mss-otalg-guidance-law)
-   - 3.4 [Sliding Mode Control](#34-sliding-mode-control)
-   - 3.5 [ATLA Algorithm — Terrain Barrier Update](#35-atla-algorithm--terrain-barrier-update)
-   - 3.6 [Divert Repulsion Field](#36-divert-repulsion-field)
-   - 3.7 [Composite Acceleration Command (Full)](#37-composite-acceleration-command-full)
-4. [Module Reference](#4-module-reference)
-   - [`main.py`](#mainpy)
-   - [`rk45.py`](#rk45py)
-   - [`tgo_min.py`](#tgo_minpy)
-   - [`a0.py`](#a0py)
-   - [`barriers.py`](#barrierspy)
-   - [`divert.py`](#divertpy)
-   - [`sliding.py`](#slidingpy)
-   - [`saturation.py`](#saturationpy)
-   - [`show.py`](#showpy)
-   - [`TerrainMap/unityTerrainController.py`](#terrainmapunityterraincontrollerpy)
-   - [`TerrainMap/Assets/TerrainDataExporter.cs`](#terraindataexportercs)
-5. [Unity Integration](#5-unity-integration)
-6. [Repository Structure & Missing Files](#6-repository-structure--missing-files)
-7. [Dependencies & Setup](#7-dependencies--setup)
-8. [Running the Simulation](#8-running-the-simulation)
-9. [Parameters Reference](#9-parameters-reference)
-10. [Known Limitations & Future Work](#10-known-limitations--future-work)
-11. [References](#11-references)
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
+- [ATLA — Adaptive Terrain-safe Landing Algorithm](#atla--adaptive-terrain-safe-landing-algorithm)
+  - [Scope](#scope)
+    - [Unity synchronization](#unity-synchronization)
+    - [3.3 MSS-OTALG Guidance Law](#33-mss-otalg-guidance-law)
+    - [3.4 Sliding Mode Control](#34-sliding-mode-control)
+    - [3.5 ATLA Algorithm — Terrain Barrier Update](#35-atla-algorithm--terrain-barrier-update)
+    - [3.6 Divert Repulsion Field](#36-divert-repulsion-field)
+    - [3.7 Composite Acceleration Command (Full)](#37-composite-acceleration-command-full)
+  - [4. Module Reference](#4-module-reference)
+    - [`main.py`](#mainpy)
+    - [`rk45.py`](#rk45py)
+    - [`tgo_min.py`](#tgo_minpy)
+    - [`a0.py`](#a0py)
+    - [`barriers.py`](#barrierspy)
+    - [`divert.py`](#divertpy)
+    - [`sliding.py`](#slidingpy)
+    - [`saturation.py`](#saturationpy)
+    - [`show.py`](#showpy)
+    - [`TerrainMap/unityTerrainController.py`](#terrainmapunityterraincontrollerpy)
+    - [`TerrainMap/Assets/TerrainDataExporter.cs`](#terrainmapassetsterraindataexportercs)
+      - [TCP Commands](#tcp-commands)
+  - [Guidance and terrain barriers](#guidance-and-terrain-barriers)
+    - [Dynamics](#dynamics)
+    - [Guidance command](#guidance-command)
+    - [Barrier update](#barrier-update)
+    - [Landing and termination](#landing-and-termination)
+  - [Repository layout](#repository-layout)
+  - [Installation](#installation)
+  - [Unity setup](#unity-setup)
+  - [Running the baseline](#running-the-baseline)
+  - [Tests](#tests)
+  - [Parameters](#parameters)
+  - [Known limitations](#known-limitations)
+  - [References](#references)
 
 - [Scope](#scope)
 - [Current architecture](#current-architecture)
@@ -60,11 +57,7 @@ The implementation accompanies:
 
 ## Scope
 
-<<<<<<< HEAD
-The repository contains:
-=======
 This repository is a Python/Unity simulation implementation of the **Adaptive Terrain-safe Landing Algorithm (ATLA)** algorithm, presented in:
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
 
 - A 3-DOF variable-mass powered-descent simulation.
 - ZEM/ZEV optimal guidance with a first-order actuator model.
@@ -75,22 +68,14 @@ This repository is a Python/Unity simulation implementation of the **Adaptive Te
 - Explicit landing and failure classification.
 - Regression tests for the principal numerical and integration failure cases.
 
-<<<<<<< HEAD
-Unity currently supplies **exact local elevation grids** sampled from its `Terrain` object. The orthographic camera defines the sampled footprint, but rendered camera or depth images are not reconstructed. This should therefore be described as *Unity-provided local elevation maps*, not camera-based terrain reconstruction.
-=======
 ATLA generates terrain barrier functions on the fly using onboard elevation data (a world-coordinate-registered grid map from a downward-facing camera), and feeds them into the **Multiple Sliding Surfaces – Optimal Terrain Avoidance Landing Guidance (MSS-OTALG)** law from [[1]](#11-references) to steer the spacecraft away from hazardous terrain while achieving precision soft landing.
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
 
 The guidance frame is Python `[east, north, up]`. Unity uses `[east, up, north]`.
 
-<<<<<<< HEAD
-## Current architecture
-=======
 - **MSS-OTALG** [[1]](#11-references): the base guidance law, combining ZEM/ZEV optimal guidance, a terrain divert term, and a Multiple Sliding Surfaces (MSS) robust correction term
 - **ATLA (Algorithm 1)**: online update of polynomial barrier functions $\rho_x, \rho_y, \rho_z$ at adaptive intervals, based on real-time terrain peak detection via H-maxima transform
 - **Unity terrain simulation**: a Unity scene provides live elevation map data over TCP, substituting for an onboard depth camera in simulation
 - **Adaptive RK45 integration**: trajectory propagation with variable step size
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
 
 ```text
 Startup
@@ -119,11 +104,7 @@ Persistent perception and controller state is changed only after RK45 accepts a 
 
 ### Unity synchronization
 
-<<<<<<< HEAD
-Python sends every command with a unique `request_id`. Unity queues operations that touch Unity objects to its main thread and responds only after the requested work completes or times out.
-=======
 The mathematical basis of this implementation follows the paper [[ATLA]](#11-references) and the base guidance law from [[1]](#11-references). Notation is preserved from those works.
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
 
 ```text
 Python                                  Unity
@@ -140,9 +121,6 @@ Python                                  Unity
   └─ validate, read and remove snapshot
 ```
 
-<<<<<<< HEAD
-Supported commands:
-=======
 ---
 
 ### 3.3 MSS-OTALG Guidance Law
@@ -419,7 +397,6 @@ Each call to `send_command` opens and closes a fresh TCP socket — there is no 
 **Unity-side TCP server.** Attached to a `GameObject` in the Unity scene. Runs a background `Thread` listening on `127.0.0.1:5555`. Also provides real-time **trajectory visualisation** via a `LineRenderer` component.
 
 #### TCP Commands
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
 
 | Command | Behaviour |
 |---|---|
@@ -600,15 +577,7 @@ rk45_results.npz
 
 The test suite covers:
 
-<<<<<<< HEAD
-- Accepted-step RK callbacks.
-- Canyon-axis finite diversion.
-- Robust peak selection and no-peak fallback.
-- Landing, terrain-impact and terminal-clearance classification.
-- Unity-to-Python coordinate conversion for the global maximum.
-=======
 Values from paper Table I [[ATLA]](#11-references), with code discrepancies noted.
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
 
 Run:
 
@@ -671,13 +640,6 @@ vf = [0, 0, 0.5] m/s
 
 ## References
 
-<<<<<<< HEAD
-1. Z. B. Sheikh and S. Ghosh, “Robust near-optimal landing guidance for hazardous terrain using multiple sliding surfaces,” *Advances in Space Research*, January 2025.
-2. S. Z. Basar and S. Ghosh, “Fuel-optimal powered descent guidance for hazardous terrain,” *IFAC-PapersOnLine*, vol. 56, no. 2, pp. 6018–6023, 2023.
-3. Y. Guo, M. Hawkins, and B. Wie, “Optimal feedback guidance algorithms for planetary landing and asteroid intercept,” AAS/AIAA Astrodynamics Specialist Conference, 2011.
-4. P. Soille, *Morphological Image Analysis*. Springer, 1999.
-5. NASA/JPL-Caltech/UArizona, HiRISE DTM, “Possible Vent in Ceraunius Fossae (ESP_029122_2065).”
-=======
 > **[ATLA]** S. Z. Basar and S. Ghosh, *"Robust and Near-Fuel-Optimal Landing Guidance with Online Terrain Avoidance,"* Manuscript Under Preparation for IEEE Robotics and Automation Letters (RA-L), 2025.
 
 **References from the paper:**
@@ -691,4 +653,3 @@ vf = [0, 0, 0.5] m/s
 > **[14]** Y. Guo, M. Hawkins, and B. Wie, *"Optimal feedback guidance algorithms for planetary landing and asteroid intercept,"* AAS/AIAA Astrodynamics Specialist Conference, 2011. *(Time-to-go estimation method)*
 
 > **[15]** NASA/JPL-Caltech/UArizona, *"Possible Vent in Ceraunius Fossae (ESP\_029122\_2065),"* HiRISE DTM. [https://www.uahirise.org/dtm/ESP_029122_2065](https://www.uahirise.org/dtm/ESP_029122_2065) *(Martian terrain data used in simulations)*
->>>>>>> f0df19073f22bfa18cdb09d55460dc91b31b4f98
