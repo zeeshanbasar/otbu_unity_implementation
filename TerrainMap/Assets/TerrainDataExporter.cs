@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 
 public class TerrainDataExporter : MonoBehaviour
 {
@@ -21,13 +22,9 @@ public class TerrainDataExporter : MonoBehaviour
     
     private TcpListener server;
     private Thread serverThread;
-    private bool isRunning = false;
-    
-    // Queue for thread-safe camera movement
-    private Vector3? pendingCameraPosition = null;
-    private bool shouldExportData = false;
-    private bool shouldGetHighestPoint = false;
-    private Vector3 highestPointResult = Vector3.zero;
+    private volatile bool isRunning = false;
+    private readonly ConcurrentQueue<MainThreadRequest> pendingRequests =
+        new ConcurrentQueue<MainThreadRequest>();
     
     // Trajectory tracking
     private LineRenderer trajectoryLine;
@@ -73,33 +70,51 @@ public class TerrainDataExporter : MonoBehaviour
     
     void Update()
     {
-        // Handle camera movement on main thread
-        if (pendingCameraPosition.HasValue)
+        // Complete each request on Unity's main thread before acknowledging it.
+        MainThreadRequest request;
+        while (pendingRequests.TryDequeue(out request))
         {
-            orthographicCamera.transform.position = pendingCameraPosition.Value;
-            
-            // Add point to trajectory
-            if (showTrajectory)
+            try
             {
-                AddTrajectoryPoint(pendingCameraPosition.Value);
+                if (request.getHighestPoint)
+                {
+                    Vector3 highest = GetHighestPoint();
+                    request.response = JsonUtility.ToJson(new CommandResponse
+                    {
+                        status = "success",
+                        message = "Highest point calculated",
+                        request_id = request.requestId,
+                        x = highest.x,
+                        y = highest.y,
+                        z = highest.z
+                    });
+                    continue;
+                }
+
+                orthographicCamera.transform.position = request.position;
+                if (showTrajectory)
+                    AddTrajectoryPoint(request.position);
+
+                string dataFile = null;
+                if (request.exportTerrain)
+                    dataFile = ExportTerrainData(request.requestId);
+
+                request.response = JsonUtility.ToJson(new CommandResponse
+                {
+                    status = "success",
+                    message = request.exportTerrain ? "Move and export completed" : "Camera move completed",
+                    request_id = request.requestId,
+                    data_file = dataFile
+                });
             }
-            
-            pendingCameraPosition = null;
-            Debug.Log($"Camera moved to: {orthographicCamera.transform.position}");
-        }
-        
-        // Handle data export on main thread
-        if (shouldExportData)
-        {
-            ExportTerrainData();
-            shouldExportData = false;
-        }
-        
-        // Handle highest point calculation on main thread
-        if (shouldGetHighestPoint)
-        {
-            highestPointResult = GetHighestPoint();
-            shouldGetHighestPoint = false;
+            catch (System.Exception e)
+            {
+                request.response = ErrorResponse(request.requestId, e.Message);
+            }
+            finally
+            {
+                request.completed.Set();
+            }
         }
     }
     
@@ -119,10 +134,10 @@ public class TerrainDataExporter : MonoBehaviour
     
     void StartServer()
     {
+        isRunning = true;
         serverThread = new Thread(new ThreadStart(ServerLoop));
         serverThread.IsBackground = true;
         serverThread.Start();
-        isRunning = true;
         Debug.Log($"Server started on port {port}");
     }
     
@@ -148,22 +163,16 @@ public class TerrainDataExporter : MonoBehaviour
     
     void HandleClient(TcpClient client)
     {
-        NetworkStream stream = client.GetStream();
-        byte[] buffer = new byte[1024];
-        int bytesRead = stream.Read(buffer, 0, buffer.Length);
-        string message = Encoding.UTF8.GetString(buffer, 0, bytesRead);
-        
-        Debug.Log("Received: " + message);
-        
-        // Parse command
-        string response = ProcessCommand(message);
-        
-        // Send response
-        byte[] responseBytes = Encoding.UTF8.GetBytes(response);
-        stream.Write(responseBytes, 0, responseBytes.Length);
-        
-        stream.Close();
-        client.Close();
+        using (client)
+        using (NetworkStream stream = client.GetStream())
+        using (StreamReader reader = new StreamReader(stream, Encoding.UTF8, false, 4096, true))
+        {
+            string message = reader.ReadToEnd();
+            Debug.Log("Received: " + message);
+            string response = ProcessCommand(message);
+            byte[] responseBytes = Encoding.UTF8.GetBytes(response);
+            stream.Write(responseBytes, 0, responseBytes.Length);
+        }
     }
     
     string ProcessCommand(string message)
@@ -175,14 +184,13 @@ public class TerrainDataExporter : MonoBehaviour
             switch (cmd.command)
             {
                 case "move_camera":
-                    pendingCameraPosition = new Vector3(cmd.x, cmd.y, cmd.z);
-                    return "{\"status\":\"success\",\"message\":\"Camera move queued\"}";
+                    return ExecuteOnMainThread(cmd, false);
                     
                 case "move_and_export":
-                    pendingCameraPosition = new Vector3(cmd.x, cmd.y, cmd.z);
-                    Thread.Sleep(1);
-                    shouldExportData = true;
-                    return "{\"status\":\"success\",\"message\":\"Move and export queued\"}";
+                    return ExecuteOnMainThread(cmd, true);
+
+                case "get_highest_point":
+                    return GetHighestPointOnMainThread(cmd);
                 
                 case "clear_trajectory":
                     ClearTrajectory();
@@ -194,8 +202,53 @@ public class TerrainDataExporter : MonoBehaviour
         }
         catch (System.Exception e)
         {
-            return "{\"status\":\"error\",\"message\":\"" + e.Message + "\"}";
+            return ErrorResponse(null, e.Message);
         }
+    }
+
+    string ExecuteOnMainThread(CommandData cmd, bool exportTerrain)
+    {
+        if (string.IsNullOrEmpty(cmd.request_id))
+            return ErrorResponse(null, "request_id is required");
+
+        MainThreadRequest request = new MainThreadRequest
+        {
+            requestId = cmd.request_id,
+            position = new Vector3(cmd.x, cmd.y, cmd.z),
+            exportTerrain = exportTerrain
+        };
+        pendingRequests.Enqueue(request);
+
+        if (!request.completed.Wait(30000))
+            return ErrorResponse(cmd.request_id, "Timed out waiting for Unity main thread");
+        return request.response;
+    }
+
+    string GetHighestPointOnMainThread(CommandData cmd)
+    {
+        if (string.IsNullOrEmpty(cmd.request_id))
+            return ErrorResponse(null, "request_id is required");
+
+        MainThreadRequest request = new MainThreadRequest
+        {
+            requestId = cmd.request_id,
+            getHighestPoint = true
+        };
+        pendingRequests.Enqueue(request);
+
+        if (!request.completed.Wait(30000))
+            return ErrorResponse(cmd.request_id, "Timed out waiting for Unity main thread");
+        return request.response;
+    }
+
+    string ErrorResponse(string requestId, string message)
+    {
+        return JsonUtility.ToJson(new CommandResponse
+        {
+            status = "error",
+            message = message,
+            request_id = requestId
+        });
     }
     
     Vector3 GetHighestPoint()
@@ -238,7 +291,7 @@ public class TerrainDataExporter : MonoBehaviour
         return new Vector3(worldX, worldY, worldZ);
     }
     
-    public void ExportTerrainData()
+    public string ExportTerrainData(string requestId)
     {
         float camHeight = orthographicCamera.orthographicSize;
         float camWidth = camHeight * orthographicCamera.aspect;
@@ -275,7 +328,7 @@ public class TerrainDataExporter : MonoBehaviour
             }
         }
         
-        ExportToJSON(xCoords, yCoords, zHeights);
+        return ExportToJSON(xCoords, yCoords, zHeights, requestId);
     }
     
     float SampleTerrainHeight(float worldX, float worldZ)
@@ -297,7 +350,7 @@ public class TerrainDataExporter : MonoBehaviour
         }
     }
     
-    void ExportToJSON(float[] xCoords, float[] yCoords, float[][] zHeights)
+    string ExportToJSON(float[] xCoords, float[] yCoords, float[][] zHeights, string requestId)
     {
         StringBuilder json = new StringBuilder();
         json.Append("{");
@@ -334,9 +387,11 @@ public class TerrainDataExporter : MonoBehaviour
         
         json.Append("}");
         
-        string filePath = Path.Combine(Application.dataPath, "terrain_data.json");
+        string safeRequestId = requestId.Replace("/", "_").Replace("\\", "_");
+        string filePath = Path.Combine(Application.dataPath, "terrain_data_" + safeRequestId + ".json");
         File.WriteAllText(filePath, json.ToString());
         Debug.Log("Terrain data exported to: " + filePath);
+        return filePath;
     }
     
     void OnApplicationQuit()
@@ -344,8 +399,8 @@ public class TerrainDataExporter : MonoBehaviour
         isRunning = false;
         if (server != null)
             server.Stop();
-        if (serverThread != null)
-            serverThread.Abort();
+        if (serverThread != null && serverThread.IsAlive)
+            serverThread.Join(2000);
     }
 }
 
@@ -353,6 +408,29 @@ public class TerrainDataExporter : MonoBehaviour
 public class CommandData
 {
     public string command;
+    public string request_id;
+    public float x;
+    public float y;
+    public float z;
+}
+
+class MainThreadRequest
+{
+    public string requestId;
+    public Vector3 position;
+    public bool exportTerrain;
+    public bool getHighestPoint;
+    public string response;
+    public readonly ManualResetEventSlim completed = new ManualResetEventSlim(false);
+}
+
+[System.Serializable]
+public class CommandResponse
+{
+    public string status;
+    public string message;
+    public string request_id;
+    public string data_file;
     public float x;
     public float y;
     public float z;

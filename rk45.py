@@ -1,6 +1,17 @@
 import numpy as np
 
-def rk45(f, t0, y0, rf, tf, h=0.001, tol=1e-6):
+def rk45(
+    f,
+    t0,
+    y0,
+    rf,
+    tf,
+    h=0.001,
+    tol=1e-6,
+    on_accepted_step=None,
+    terminal_event=None,
+    return_info=False,
+):
     """
     Runge-Kutta-Fehlberg (RK45) adaptive step size method.
     
@@ -12,7 +23,8 @@ def rk45(f, t0, y0, rf, tf, h=0.001, tol=1e-6):
     h: initial step size
     tol: tolerance for error control
     
-    Returns early if any element of y becomes inf, -inf, or nan.
+    Persistent controller/perception updates belong in ``on_accepted_step``;
+    ``f`` may be called for rejected trial stages and must remain pure.
     """
     # Butcher tableau coefficients for RK45
     a = np.array([0, 1/4, 3/8, 12/13, 1, 1/2])
@@ -31,6 +43,7 @@ def rk45(f, t0, y0, rf, tf, h=0.001, tol=1e-6):
     y = np.array(y0, dtype=float)
     t_vals = [t]
     y_vals = [y.copy()]
+    info = {"success": False, "reason": "time_limit", "accepted_steps": 0}
     
     while t < tf:
         if t + h > tf:
@@ -47,12 +60,8 @@ def rk45(f, t0, y0, rf, tf, h=0.001, tol=1e-6):
         y4 = y + h*np.sum(c4[:, np.newaxis]*k, axis=0)
         y5 = y + h*np.sum(c5[:, np.newaxis]*k, axis=0)
         
-        # Check for invalid values before accepting the step
-        if not np.all(np.isfinite(y5)):
-            # Stop integration and return results up to this point
-            break
-
-        if np.linalg.norm(y5[0:3] - rf) < 0.1:
+        if not np.all(np.isfinite(k)) or not np.all(np.isfinite(y5)):
+            info["reason"] = "non_finite_state"
             break
         
         error = np.max(np.abs(y5 - y4))
@@ -62,6 +71,17 @@ def rk45(f, t0, y0, rf, tf, h=0.001, tol=1e-6):
             y = y5
             t_vals.append(t)
             y_vals.append(y.copy())
+            info["accepted_steps"] += 1
+
+            if on_accepted_step is not None:
+                on_accepted_step(t, y.copy())
+
+            if terminal_event is not None:
+                event = terminal_event(t, y.copy())
+                if event is not None:
+                    info.update(event)
+                    if event.get("stop", False):
+                        break
             
             # Check again after accepting the step
             if not np.all(np.isfinite(y)):
@@ -72,4 +92,7 @@ def rk45(f, t0, y0, rf, tf, h=0.001, tol=1e-6):
         else:
             h = 2 * h
     
-    return np.array(t_vals), np.array(y_vals)
+    result = (np.array(t_vals), np.array(y_vals))
+    if return_info:
+        return result + (info,)
+    return result

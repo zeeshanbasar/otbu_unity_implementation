@@ -21,7 +21,9 @@ def initAcc(r0, v0, rf, vf, eps, tf, highest, t=0):
 
 # Barriers
 
-    rho, t_last = barriers(r0, rf, highest, rho_last=np.zeros((3,1)), t_last=0, t=0)
+    rho, t_last, terrain_height = barriers(
+        r0, rf, highest, rho_last=np.zeros(3), t_last=0, t=0
+    )
 
 # Divert
 
@@ -31,7 +33,7 @@ def initAcc(r0, v0, rf, vf, eps, tf, highest, t=0):
 
     m0 = 1905.0
     m_min = m0 - 450.0
-    T_max = 8.0*3100.0/np.sqrt(3)
+    T_max = 10.0*3100.0/np.sqrt(3)
     k1, k2 = 0.2, 0.8*np.diag([1,1,1])
     ap_max = 0.3*(T_max/m_min)
     phi0 = k1*ap_max + np.dot((k2/12),np.abs(p0))*(tf**2)
@@ -39,4 +41,4 @@ def initAcc(r0, v0, rf, vf, eps, tf, highest, t=0):
     a0 = ((6*ZEM0/tf**2) - (2*ZEV0/tf) + (p0/12)*(tf**2) - phi0*saturation(s20, eps))
 
 
-    return a0, t_last, rho
+    return a0, t_last, rho, terrain_height

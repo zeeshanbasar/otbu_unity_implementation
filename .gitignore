@@ -1,0 +1,102 @@
+# Python bytecode and tool caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Local Python environments and packaging artifacts
+.venv/
+.venv-*/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# IDE and editor state
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userprefs
+*.opendb
+*.VC.db
+
+# Unity-generated directories
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+[Bb]uild/
+[Bb]uilds/
+
+# Unity/IDE generated project files
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+
+# Unity recovery and runtime terrain exports
+TerrainMap/Assets/_Recovery/
+TerrainMap/Assets/_Recovery.meta
+TerrainMap/Assets/terrain_data*.json
+TerrainMap/Assets/terrain_data*.json.meta
+
+# Unused Unity starter-template content
+TerrainMap/Assets/TutorialInfo/
+TerrainMap/Assets/TutorialInfo.meta
+TerrainMap/Assets/Readme.asset
+TerrainMap/Assets/Readme.asset.meta
+TerrainMap/Assets/InputSystem_Actions.inputactions
+TerrainMap/Assets/InputSystem_Actions.inputactions.meta
+
+# Simulation and comparison outputs
+/rk45_results*.npz
+/comparison_plots/
+/accelerations.png
+/accelerations_zoom.png
+/mass.png
+
+# Local scratch and legacy prototypes
+/cleaner.py
+/cleanerUnity.cs
+/randomTest.cs
+/test.csv
+/toyTerrain.mat
+
+# Logs, temporary files, and OS metadata
+*.log
+*.tmp
+*.bak
+*.swp
+*.pid
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Plots and misc experiments
+tests/test_lateral_preference.py
+tests/test_trajectory_aware_hazards.py
+*trajectory_aware*.py
+*_trajectory_aware_lateral.py
+lateral_preference.py
+*_comparison.py

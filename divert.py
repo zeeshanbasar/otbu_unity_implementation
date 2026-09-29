@@ -4,7 +4,11 @@ def divert(r, rho):
 
 # Dist from barrier
 
-    d = r - rho
+    r = np.asarray(r, dtype=float)
+    rho = np.asarray(rho, dtype=float)
+    active = np.isfinite(rho)
+    d = np.full_like(r, np.inf)
+    d[active] = r[active] - rho[active]
 
 # Params
 
@@ -14,9 +18,14 @@ def divert(r, rho):
 
 # Augmentation
 
-    phi = l2/(d**2 + l1)
+    p = np.zeros_like(r)
+    active_d = d[active]
+    phi = l2[active]/(active_d**2 + l1[active])
     b = np.exp(-phi)
-    p = (d*l2*l3*b)/((d**2 + l1)**2)
+    p[active] = (
+        active_d*l2[active]*l3[active]*b
+        / ((active_d**2 + l1[active])**2)
+    )
 
     
     return d, p

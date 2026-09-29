@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atla-unity-implementation"
+version = "0.1.0"
+description = "Python and Unity prototype for online terrain-aware landing guidance"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=2.0,<3",
+    "scipy>=1.11,<2",
+    "scikit-image>=0.22,<1",
+    "matplotlib>=3.8,<4",
+]
+
+[tool.setuptools]
+packages = ["TerrainMap"]
+py-modules = [
+    "a0",
+    "barriers",
+    "divert",
+    "landing",
+    "lateral_preference",
+    "rk45",
+    "saturation",
+    "sliding",
+    "tgo_min",
+    "trajectory_aware_hazards",
+]
